@@ -12,7 +12,7 @@
     "test": "node --test test/*.test.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "author": "Paul Kinlan",
   "license": "Apache-2.0",
@@ -22,7 +22,10 @@
   },
   "dependencies": {
     "minimist": "^1.2.8",
-    "puppeteer": "^24.12.0"
+    "puppeteer": "~25.18.1"
+  },
+  "overrides": {
+    "flatted": "^3.4.4"
   },
   "repository": "https://github.com/PaulKinlan/domcurl"
 }
