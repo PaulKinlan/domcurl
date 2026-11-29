@@ -19,16 +19,39 @@ const domcurl = async (url, options = {}) => {
   let browser;
 
   try {
-    browser = await puppeteer.launch({
-      // dumpio: true,
-      // headless: false,
+    const launchOptions = {
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+    };
+    if (options.headless !== undefined) {
+      launchOptions.headless = options.headless;
+    }
+    if (options.executablePath) {
+      launchOptions.executablePath = options.executablePath;
+    }
+
+    browser = await puppeteer.launch(launchOptions);
     const page = await browser.newPage();
     const headers = {};
+    let userAgent = options.userAgent;
 
-    if (options.userAgent) {
-      await page.setUserAgent(options.userAgent);
+    if (options.referer) {
+      headers['referer'] = options.referer;
+    }
+
+    if (options.headers) {
+      for (const [key, value] of Object.entries(options.headers)) {
+        if (key.toLowerCase() === 'user-agent') {
+          if (!userAgent) {
+            userAgent = value;
+          }
+        } else {
+          headers[key] = value;
+        }
+      }
+    }
+
+    if (userAgent) {
+      await page.setUserAgent({userAgent});
     }
 
     if (options.viewport) {
@@ -76,30 +99,32 @@ const domcurl = async (url, options = {}) => {
     }
 
     if (options.cookies) {
-      await page.setCookie(...options.cookies);
-    }
-
-    if (options.referer) {
-      headers['referer'] = options.referer;
+      if (typeof browser.setCookie === 'function') {
+        await browser.setCookie(...options.cookies);
+      } else {
+        await page.setCookie(...options.cookies);
+      }
     }
 
     // Set content-type header if sending data and not already set
     if (options.data) {
-      if (!options.headers || (!options.headers['content-type'] &&
-          !options.headers['Content-Type'])) {
+      const hasContentType = Object.keys(headers).some(
+        key => key.toLowerCase() === 'content-type'
+      );
+      if (!hasContentType) {
         headers['content-type'] = 'application/x-www-form-urlencoded';
       }
     }
 
-    Object.assign(headers, options.headers);
-
-    await page.setExtraHTTPHeaders(headers);
+    if (Object.keys(headers).length > 0) {
+      await page.setExtraHTTPHeaders(headers);
+    }
 
     if (options.trace) {
       await page.tracing.start({path: options.trace, screenshots: true});
     }
 
-    const response = await page.goto(url, {
+    const response = await page.goto(url.href, {
       timeout: options.maxTime,
       waitUntil: options.waitUntil
     });
@@ -114,7 +139,7 @@ const domcurl = async (url, options = {}) => {
       await page.tracing.stop();
     }
 
-    if (options.responseHeader) {
+    if (options.responseHeader && response) {
       printHeaders(response.headers(), '<', logger);
     }
 

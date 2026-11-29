@@ -2,13 +2,12 @@
   "extends": ["eslint:recommended", "google"],
   "env": {
     "node": true,
-    "es6": true
+    "es2022": true
   },
   "parserOptions": {
-    "ecmaVersion": 8,
+    "ecmaVersion": 2022,
     "ecmaFeatures": {
-      "jsx": false,
-      "experimentalObjectRestSpread": false
+      "jsx": false
     },
     "sourceType": "script"
   },

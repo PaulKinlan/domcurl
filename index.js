@@ -46,7 +46,7 @@ const args = minimist(process.argv.slice(2), {
 
 const logger = new Logger();
 const errorLogger = new ErrorLogger();
-const waitUnitlValues = ['load', 'domcontentloaded', 'networkidle0', 'networkidle1'];
+const waitUntilValues = ['load', 'domcontentloaded', 'networkidle0', 'networkidle2'];
 let trace;
 let url;
 let referer;
@@ -107,28 +107,25 @@ if (args['version']) {
   return;
 }
 
-if (waitUnitlValues.indexOf(args['waituntil']) == -1) {
-  errorLogger.log(`--waituntil can only be one of: ${waitUnitlValues.join(', ')}`);
+if (waitUntilValues.indexOf(args['waituntil']) == -1) {
+  errorLogger.log(`--waituntil can only be one of: ${waitUntilValues.join(', ')}`);
   process.exitCode = 1;
   return;
 }
 
-if (args['trace'] && typeof(args['trace']) == 'string' && args['trace'].length > 0) {
-  trace = args['trace'];
-} else if (args['trace'] && typeof(args['trace']) !== 'string' && args['trace'].length == 0) {
-  errorLogger.log(`--trace must be a string`);
-  process.exitCode = 1;
-  return;
-}
-
-try {
-  if (isFinite(args['max-time']) === false && args['max-time'] > 0) {
-    errorLogger.log(`--max-time can only be a number greater than 0`);
+if (args['trace'] !== undefined) {
+  if (typeof args['trace'] === 'string' && args['trace'].length > 0) {
+    trace = args['trace'];
+  } else {
+    errorLogger.log(`--trace must be a string`);
     process.exitCode = 1;
     return;
   }
-} catch (err) {
-  errorLogger.log(`--max-time can only be a number greater than 0`, err);
+}
+
+const maxTimeSeconds = Number(args['max-time']);
+if (!Number.isFinite(maxTimeSeconds) || maxTimeSeconds <= 0) {
+  errorLogger.log(`--max-time can only be a number greater than 0`);
   process.exitCode = 1;
   return;
 }
@@ -183,22 +180,18 @@ if (args['viewport']) {
 const generateRequestHeaders = (headers) => {
   if (headers) {
     const requestDict = {};
-    let headerValue;
-    let headerName;
+    const headerList = Array.isArray(headers) ? headers : [headers];
 
-    if (headers instanceof Array) {
-      headers.forEach(header => {
-        const i = header.indexOf(':');
-        headerName = header.substr(0, i);
-        headerValue = header.substr(i+1);
+    headerList.forEach(header => {
+      if (typeof header !== 'string') return;
+      const i = header.indexOf(':');
+      if (i === -1) return;
+      const headerName = header.slice(0, i).trim();
+      const headerValue = header.slice(i + 1).trim();
+      if (headerName.length > 0) {
         requestDict[headerName] = headerValue;
-      });
-    } else {
-      const i = headers.indexOf(':');
-      headerName = headers.substr(0, i);
-      headerValue = headers.substr(i+1);
-      requestDict[headerName] = headerValue;
-    }
+      }
+    });
     return requestDict;
   }
 
@@ -208,8 +201,11 @@ const generateRequestHeaders = (headers) => {
 const generateCookiesHeaders = (cookieStrings, url) => {
   const parseCookieString = cookieString => {
     const core = cookieString.match(/^([^=]+?)=([^;]+)(.*)/);
-    const headerName = core[1];
-    const headerValue = core[2];
+    if (!core) {
+      throw new Error(`Invalid cookie string: ${cookieString}`);
+    }
+    const headerName = core[1].trim();
+    const headerValue = core[2].trim();
     const rest = core[3];
     const cookie = {
       name: headerName,
@@ -217,21 +213,21 @@ const generateCookiesHeaders = (cookieStrings, url) => {
     };
 
     if (rest) {
-      const path = rest.match(/; Path=([^;]+)[;]*/);
-      const domain = rest.match(/; Domain=([^;]+)[;]*/);
-      const secure = rest.match(/; Secure[;]*/);
-      const httpOnly = rest.match(/; HttpOnly[;]*/);
-      const sameSite = rest.match(/; Samesite=(Lax|Strict)[;]*/);
-      const expires = rest.match(/; Expires=(\d+)[;]*/);
+      const path = rest.match(/;\s*Path=([^;]+)/i);
+      const domain = rest.match(/;\s*Domain=([^;]+)/i);
+      const secure = rest.match(/;\s*Secure(?=\s*;|$)/i);
+      const httpOnly = rest.match(/;\s*HttpOnly(?=\s*;|$)/i);
+      const sameSite = rest.match(/;\s*SameSite=(Lax|Strict|None)(?=\s*;|$)/i);
+      const expires = rest.match(/;\s*Expires=(\d+)/i);
 
       if (domain) {
-        cookie.domain = domain[1];
+        cookie.domain = domain[1].trim();
       } else {
         cookie.url = url;
       }
 
       if (expires) {
-        cookie.expires = expires[1];
+        cookie.expires = Number(expires[1]);
       } else {
         cookie.session = true;
       }
@@ -239,15 +235,18 @@ const generateCookiesHeaders = (cookieStrings, url) => {
       cookie.httpOnly = (!!httpOnly);
       cookie.secure = (!!secure);
 
-      if (path) cookie.path = path[1];
+      if (path) cookie.path = path[1].trim();
       if (sameSite) cookie.sameSite = sameSite[1];
+    } else {
+      cookie.url = url;
+      cookie.session = true;
     }
 
     return cookie;
   };
 
   if (cookieStrings) {
-    if (cookieStrings instanceof Array) {
+    if (Array.isArray(cookieStrings)) {
       return cookieStrings.map(cookieString => {
         return parseCookieString(cookieString);
       });
@@ -260,13 +259,20 @@ const generateCookiesHeaders = (cookieStrings, url) => {
 };
 
 const headers = generateRequestHeaders(args['H']);
-const cookies = generateCookiesHeaders(args['b'], url.href);
+let cookies;
+try {
+  cookies = generateCookiesHeaders(args['b'], url.href);
+} catch (err) {
+  errorLogger.log(`-b --cookie is not a valid cookie string: ${err.message}`);
+  process.exitCode = 1;
+  return;
+}
 
 const options = {
   requestHeader: (!!args['v']),
   responseHeader: (!!args['v']),
   waitUntil: args['waituntil'],
-  maxTime: parseInt(args['max-time']) * 1000,
+  maxTime: maxTimeSeconds * 1000,
   userAgent: args['user-agent'],
   logger: logger,
   errorLogger: errorLogger,
@@ -290,7 +296,6 @@ domcurl(url, options)
     .then(() => {
       process.exit(0);
     })
-    .catch((err) => {
-      errorLogger.log(err);
+    .catch(() => {
       process.exit(1);
     });
