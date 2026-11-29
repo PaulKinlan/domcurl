@@ -20,7 +20,16 @@ class Logger {
   }
 
   log(...messages) {
-    messages.forEach(message => this._stream.write(message));
+    messages.forEach(message => {
+      const chunk = (typeof message === 'string' ||
+        Buffer.isBuffer(message) ||
+        ArrayBuffer.isView(message)) ?
+        message :
+        (message instanceof Error ?
+          (message.stack || message.message) :
+          String(message));
+      this._stream.write(chunk);
+    });
   }
 
   get stream() {
