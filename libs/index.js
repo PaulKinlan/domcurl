@@ -16,5 +16,6 @@
 
 module.exports = {
   output: require('./output.js'),
-  domcurl: require('./domcurl.js')
+  domcurl: require('./domcurl.js'),
+  markdown: require('./markdown.js')
 };
