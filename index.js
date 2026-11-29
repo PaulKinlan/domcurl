@@ -21,9 +21,10 @@ const process = require('process');
 const fs = require('fs');
 const {URL} = require('url');
 const {Logger, ErrorLogger} = require('./libs').output;
-const {domcurl} = require('./libs').domcurl;
+const {domcurl, parseCdpUrl} = require('./libs').domcurl;
 
 const args = minimist(process.argv.slice(2), {
+  boolean: ['help', 'version', 'verbose', 'accessibility-tree', 'markdown'],
   alias: {
     h: 'help',
     m: 'max-time',
@@ -43,6 +44,35 @@ const args = minimist(process.argv.slice(2), {
     'max-time': 30
   }
 });
+
+const HELP_TEXT = `> domcurl [url]
+
+Fetch a URL with headless Chrome and output the rendered DOM, Markdown, or accessibility tree.
+
+Options:
+  --url <url>                   Target URL (or pass as positional argument)
+  -o, --output <file>           Write output to <file> instead of stdout
+  --stderr <file|->             Redirect stderr to <file>, or '-' for stdout
+  -v, --verbose                 Print request and response headers
+  -A, --user-agent <ua>         Override User-Agent header
+  -H, --header <name:value>     Add a custom request header (repeatable)
+  -e, --referer <url>           Set Referer URL
+  -b, --cookie <cookie>         Set cookie string (repeatable)
+  -X, --request <method>        Specify HTTP method (e.g. GET, POST, PUT)
+  -d, --data <data>             Send request body data
+  -m, --max-time <seconds>      Navigation timeout in seconds (default: 30)
+  --waituntil <event>           Wait until event: load, domcontentloaded,
+                                networkidle0 (default), networkidle2
+  -w, --wait-selector <css>     Wait for CSS selector before capturing output
+  -V, --viewport <WxH>          Set viewport size (e.g. 1920x1080)
+  --trace <file>                Save Chrome DevTools trace JSON to <file>
+  --cdp-url <ws|http>           Attach to an existing Chrome DevTools endpoint
+                                (ws://, wss://, http://, or https://)
+  --accessibility-tree          Output JSON accessibility snapshot of the page
+  --markdown                    Output rendered DOM converted to Markdown
+  -h, --help                    Show this help message
+  --version                     Show version number
+`;
 
 const logger = new Logger();
 const errorLogger = new ErrorLogger();
@@ -95,7 +125,7 @@ if (args['stderr']) {
 }
 
 if (args['h']) {
-  logger.log('> domcurl [url]');
+  logger.log(HELP_TEXT);
   process.exitCode = 0;
   return;
 }
@@ -128,6 +158,26 @@ if (!Number.isFinite(maxTimeSeconds) || maxTimeSeconds <= 0) {
   errorLogger.log(`--max-time can only be a number greater than 0`);
   process.exitCode = 1;
   return;
+}
+
+const accessibilityTree = Boolean(args['accessibility-tree']);
+const markdown = Boolean(args['markdown']);
+if (accessibilityTree && markdown) {
+  errorLogger.log('--accessibility-tree and --markdown cannot be used together');
+  process.exitCode = 1;
+  return;
+}
+
+let cdpUrl;
+if (args['cdp-url'] !== undefined) {
+  try {
+    parseCdpUrl(args['cdp-url']);
+    cdpUrl = args['cdp-url'].trim();
+  } catch (err) {
+    errorLogger.log(err.message);
+    process.exitCode = 1;
+    return;
+  }
 }
 
 try {
@@ -283,7 +333,10 @@ const options = {
   method: args['X'] || args['request'],
   data: args['d'] || args['data'],
   viewport: viewport,
-  waitSelector: args['wait-selector'] || args['w']
+  waitSelector: args['wait-selector'] || args['w'],
+  cdpUrl: cdpUrl,
+  accessibilityTree: accessibilityTree,
+  markdown: markdown
 };
 
 if (!!url == false) {

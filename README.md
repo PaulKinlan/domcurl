@@ -240,6 +240,28 @@ The viewport format is `WIDTHxHEIGHT` in pixels. Common viewport sizes:
 - Tablet: `768x1024`, `1024x768`
 - Mobile: `375x667`, `414x896`, `360x640`
 
+### Attach to an existing Chrome via CDP
+
+Attach to an already running Chrome DevTools endpoint (`ws://`, `wss://`, `http://`, or `https://`). `domcurl` opens a new tab, captures the output, closes only that tab, and disconnects without closing your browser:
+
+`domcurl --cdp-url http://127.0.0.1:9222 https://example.com`
+
+or via WebSocket endpoint:
+
+`domcurl --cdp-url ws://127.0.0.1:9222/devtools/browser/... https://example.com`
+
+### Output Markdown
+
+Convert the rendered DOM into clean, readable Markdown (skipping `<script>`, `<style>`, `<noscript>`, and hidden elements):
+
+`domcurl --markdown https://example.com`
+
+### Output Accessibility Tree
+
+Output a JSON accessibility snapshot of the loaded page (mutually exclusive with `--markdown`):
+
+`domcurl --accessibility-tree https://example.com`
+
 ## Using as a module
 
 `npm i domcurl`
@@ -251,10 +273,17 @@ const html = await domcurl('https://paul.kinlan.me/', {});
 console.log(html);
 ```
 
-Or using destructuring:
+Or using destructuring and agent modes:
 
 ```javascript
 const {domcurl} = require('domcurl');
 
-const html = await domcurl('https://paul.kinlan.me/', {});
+const markdown = await domcurl('https://paul.kinlan.me/', {
+  cdpUrl: 'http://127.0.0.1:9222',
+  markdown: true
+});
+
+const axTreeJson = await domcurl('https://paul.kinlan.me/', {
+  accessibilityTree: true
+});
 ```
