@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "minimist": "^1.2.8",
-    "puppeteer": "^24.12.0"
+    "puppeteer": "^25.19.0"
   },
   "repository": "https://github.com/PaulKinlan/domcurl"
 }
