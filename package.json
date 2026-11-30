@@ -17,12 +17,12 @@
   "author": "Paul Kinlan",
   "license": "Apache-2.0",
   "devDependencies": {
-    "eslint": "^8.57.1",
+    "eslint": "^10.15.0",
     "eslint-config-google": "^0.14.0"
   },
   "dependencies": {
     "minimist": "^1.2.8",
-    "puppeteer": "~25.18.1"
+    "puppeteer": "~25.19.0"
   },
   "overrides": {
     "flatted": "^3.4.4"
