@@ -17,7 +17,7 @@
   "author": "Paul Kinlan",
   "license": "Apache-2.0",
   "devDependencies": {
-    "eslint": "^8.57.1",
+    "eslint": "^10.16.0",
     "eslint-config-google": "^0.14.0"
   },
   "dependencies": {
